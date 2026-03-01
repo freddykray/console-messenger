@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <title>Chat test</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 20px auto; }
+        #log { border: 1px solid #ccc; padding: 10px; height: 300px; overflow: auto; white-space: pre-wrap; }
+        input, button { padding: 8px; margin: 4px 0; }
+    </style>
+</head>
+<body>
+<h2>STOMP Chat Test</h2>
+
+<div>
+    <h3>1) Login</h3>
+    <input id="username" placeholder="username" value="fedor" />
+    <input id="password" placeholder="password" type="password" value="123" />
+    <button id="btnLogin">Login</button>
+    <div id="loginStatus"></div>
+</div>
+
+<div>
+    <h3>2) Connect WS</h3>
+    <button id="btnConnect" disabled>Connect</button>
+    <button id="btnDisconnect" disabled>Disconnect</button>
+</div>
+
+<div>
+    <h3>3) Send message</h3>
+    <input id="msg" placeholder="message" />
+    <button id="btnSend" disabled>Send</button>
+</div>
+
+<h3>Log</h3>
+<div id="log"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+
+<script>
+    let stompClient = null;
+
+    const logEl = document.getElementById('log');
+    const loginStatus = document.getElementById('loginStatus');
+
+    function log(line) {
+      logEl.textContent += line + "\n";
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    async function login() {
+      const username = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
+
+      const res = await fetch('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include', // важно: сохраняем cookie
+        body: JSON.stringify({ username, password })
+      });
+
+      if (res.ok) {
+        loginStatus.textContent = '✅ login ok (cookie set)';
+        document.getElementById('btnConnect').disabled = false;
+        log('LOGIN OK');
+      } else {
+        loginStatus.textContent = '❌ login failed: ' + res.status;
+        log('LOGIN FAILED: ' + res.status);
+      }
+    }
+
+    function connectWs() {
+      // Если ты УБРАЛ SockJS на сервере, то используй: new WebSocket("ws://localhost:8080/ws")
+      // Если SockJS на сервере ВЕРНЁШЬ, используй SockJS("/ws")
+      const socket = new WebSocket("ws://localhost:8080/ws");
+      stompClient = Stomp.over(socket);
+      stompClient.debug = null;
+
+      stompClient.connect({}, function () {
+        log('WS CONNECTED');
+
+        document.getElementById('btnDisconnect').disabled = false;
+        document.getElementById('btnSend').disabled = false;
+
+        stompClient.subscribe('/topic/chat', function (frame) {
+          log('IN: ' + frame.body);
+        });
+      }, function (err) {
+        log('WS ERROR: ' + err);
+      });
+    }
+
+    function disconnectWs() {
+      if (stompClient) {
+        stompClient.disconnect(() => log('WS DISCONNECTED'));
+        stompClient = null;
+      }
+      document.getElementById('btnDisconnect').disabled = true;
+      document.getElementById('btnSend').disabled = true;
+    }
+
+    function sendMsg() {
+      const content = document.getElementById('msg').value;
+      stompClient.send('/app/chat.send', {}, JSON.stringify({ content }));
+      document.getElementById('msg').value = '';
+    }
+
+    document.getElementById('btnLogin').onclick = login;
+    document.getElementById('btnConnect').onclick = connectWs;
+    document.getElementById('btnDisconnect').onclick = disconnectWs;
+    document.getElementById('btnSend').onclick = sendMsg;
+</script>
+</body>
+</html>
